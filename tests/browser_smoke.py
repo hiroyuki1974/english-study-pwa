@@ -30,8 +30,17 @@ with sync_playwright() as p:
     q.on("dialog",lambda d:d.accept())
     q.goto(url,wait_until="domcontentloaded")
     q.wait_for_function("navigator.serviceWorker.controller !== null")
-    assert 'v0.6' in q.locator('h1').inner_text()
+    assert 'v0.7' in q.locator('h1').inner_text()
     print("PASS published HTTPS / service worker",flush=True)
+    assert q.locator('meta[name="apple-mobile-web-app-title"]').get_attribute('content')=='英語教材'
+    assert q.locator('link[rel="apple-touch-icon"]').get_attribute('href')=='apple-touch-icon.png'
+    assert q.locator('link[rel="apple-touch-icon"]').get_attribute('sizes')=='180x180'
+    manifest=q.evaluate("async()=>await (await fetch('./manifest.json')).json()")
+    assert manifest['name']==manifest['short_name']=='英語教材'
+    assert manifest['display']=='standalone' and manifest['start_url']=='./' and manifest['scope']=='./'
+    for filename,size in [('apple-touch-icon.png',180),('icon-192.png',192),('icon-512.png',512)]:
+        assert q.evaluate("""async ([src,size])=>{const img=new Image();img.src=src;await img.decode();return img.naturalWidth===size&&img.naturalHeight===size}""",[filename,size])
+    print("PASS home-screen app name, standalone manifest and PNG icon sizes",flush=True)
     def register(path,expected,success=True):
         q.locator('#registration').evaluate('(el)=>el.open=true')
         q.locator("#file").set_input_files(path)
