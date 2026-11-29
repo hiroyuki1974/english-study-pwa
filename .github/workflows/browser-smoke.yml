@@ -4,11 +4,6 @@ on:
     workflows: ["Publish English study PWA"]
     types: [completed]
     branches: [main]
-  push:
-    branches: [main]
-    paths:
-      - 'tests/browser_smoke.py'
-      - '.github/workflows/browser-smoke.yml'
   workflow_dispatch:
 permissions:
   contents: read

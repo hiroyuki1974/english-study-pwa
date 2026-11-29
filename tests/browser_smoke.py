@@ -30,9 +30,10 @@ with sync_playwright() as p:
     q.on("dialog",lambda d:d.accept())
     q.goto(url,wait_until="domcontentloaded")
     q.wait_for_function("navigator.serviceWorker.controller !== null")
-    assert 'v0.5' in q.locator('h1').inner_text()
+    assert 'v0.6' in q.locator('h1').inner_text()
     print("PASS published HTTPS / service worker",flush=True)
     def register(path,expected,success=True):
+        q.locator('#registration').evaluate('(el)=>el.open=true')
         q.locator("#file").set_input_files(path)
         q.locator("#import").click()
         q.wait_for_function("['処理完了'].includes(document.querySelector('#status').textContent) || document.querySelector('#status').textContent.includes('上限')")
@@ -41,6 +42,12 @@ with sync_playwright() as p:
     register(a,"1 / 10冊");register(b,"2 / 10冊")
     assert q.locator("article").count()==2
     print("PASS two books / IndexedDB",flush=True)
+    q.reload();q.wait_for_selector("article")
+    assert not q.locator("#registration").evaluate("(el)=>el.open")
+    assert not q.locator("#settings").evaluate("(el)=>el.open")
+    assert q.locator("#bookCount").inner_text()=="2冊"
+    assert q.locator("article").first.bounding_box()["y"] < q.locator("#registration").bounding_box()["y"]
+    print("PASS compact shelf, collapsed settings and registration",flush=True)
     def reader():
         q.locator("article").filter(has_text="Synthetic-A").locator("a").click()
         q.wait_for_function("document.querySelector('#bookTitle')?.textContent === 'Synthetic-A'")
@@ -69,7 +76,7 @@ with sync_playwright() as p:
     reader();q.locator("#paperBtn").click()
     q.wait_for_function("[...document.querySelectorAll('img.paper-image')].some(i=>i.complete&&i.naturalWidth>0)")
     print("PASS audio deletion / paper / bookmark retention",flush=True)
-    shelf();q.locator("#limit").fill("1");q.locator("#save").click();q.wait_for_function("document.querySelector('#summary').textContent.startsWith('1 / 1冊')")
+    shelf();q.locator("#settings").evaluate("(el)=>el.open=true");q.locator("#limit").fill("1");q.locator("#save").click();q.wait_for_function("document.querySelector('#summary').textContent.startsWith('1 / 1冊')")
     register(a,"1 / 1冊",False)
     print("PASS configurable audio limit",flush=True)
     with q.expect_download() as d:q.locator("#backupExport").click()
@@ -79,7 +86,7 @@ with sync_playwright() as p:
     q.wait_for_function("document.querySelector('#status').textContent.includes('復元しました')")
     assert q.evaluate("(k)=>!!localStorage.getItem(k)",key)
     # Verify recovery of unreadable old media without removing books or progress.
-    q.locator("#limit").fill("10");q.locator("#save").click()
+    q.locator("#settings").evaluate("(el)=>el.open=true");q.locator("#limit").fill("10");q.locator("#save").click()
     q.wait_for_function("document.querySelector('#summary').textContent.startsWith('1 / 10冊')")
     saved=q.evaluate("(k)=>localStorage.getItem(k)",key)
     q.evaluate("""async()=>{const {openDB,transact,request}=await import('./db.mjs');const db=await openDB();await transact(db,['media'],'readwrite',async s=>{await request(s.media.put({bookId:'Synthetic-A',id:'audio',blob:null}))});db.close()}""")
