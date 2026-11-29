@@ -24,6 +24,7 @@ jobs:
         run: |
           python3 -m pip install playwright
           python3 -m playwright install --with-deps ${{ matrix.browser }}
+          sudo apt-get install -y ffmpeg
           ffmpeg -version
       - name: Test published application using synthetic books only
         run: python3 tests/browser_smoke.py
