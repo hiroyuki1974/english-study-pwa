@@ -1,0 +1,22 @@
+name: Browser smoke test (synthetic books)
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tests/browser_smoke.py'
+      - '.github/workflows/browser-smoke.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install browser test runtime
+        run: |
+          python3 -m pip install playwright
+          python3 -m playwright install --with-deps chromium
+      - name: Test published application using synthetic books only
+        run: python3 tests/browser_smoke.py
