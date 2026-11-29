@@ -44,6 +44,8 @@ with sync_playwright() as p:
     def reader():
         q.locator("article").filter(has_text="Synthetic-A").locator("a").click()
         q.wait_for_function("document.querySelector('#bookTitle')?.textContent === 'Synthetic-A'")
+        # Saved paper mode must persist; select text mode explicitly before asserting visible text.
+        q.locator("#textBtn").click()
         q.get_by_text("This is an original test sentence.").first.wait_for()
         assert "reader.html?book=" in q.url
     def shelf():
