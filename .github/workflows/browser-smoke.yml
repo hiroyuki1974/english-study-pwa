@@ -1,22 +1,29 @@
 name: Browser smoke test (synthetic books)
 on:
-  push:
+  workflow_run:
+    workflows: ["Publish English study PWA"]
+    types: [completed]
     branches: [main]
-    paths:
-      - 'tests/browser_smoke.py'
-      - '.github/workflows/browser-smoke.yml'
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   browser:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    env:
+      BROWSER: ${{ matrix.browser }}
     steps:
       - uses: actions/checkout@v4
       - name: Install browser test runtime
         run: |
           python3 -m pip install playwright
-          python3 -m playwright install --with-deps chromium
+          python3 -m playwright install --with-deps ${{ matrix.browser }}
+          ffmpeg -version
       - name: Test published application using synthetic books only
         run: python3 tests/browser_smoke.py
