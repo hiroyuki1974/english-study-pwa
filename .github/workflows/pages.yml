@@ -2,6 +2,9 @@ name: Publish English study PWA
 on:
   push:
     branches: [main]
+    paths:
+      - 'release-parts/**'
+      - '.github/workflows/pages.yml'
   workflow_dispatch:
 permissions:
   contents: read

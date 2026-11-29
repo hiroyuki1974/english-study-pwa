@@ -4,12 +4,17 @@ on:
     workflows: ["Publish English study PWA"]
     types: [completed]
     branches: [main]
+  push:
+    branches: [main]
+    paths:
+      - 'tests/browser_smoke.py'
+      - '.github/workflows/browser-smoke.yml'
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   browser:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:

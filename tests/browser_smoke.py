@@ -41,9 +41,6 @@ with sync_playwright() as p:
     register(a,"1 / 10冊");register(b,"2 / 10冊")
     assert q.locator("article").count()==2
     print("PASS two books / IndexedDB",flush=True)
-    # Recreate the v0.4 legacy Blob representation for the first book.
-    q.evaluate("""async()=>{const {openDB,transact,request}=await import('./db.mjs');const db=await openDB();await transact(db,['media'],'readwrite',async s=>{const items=await request(s.media.index('bookId').getAll('Synthetic-A'));for(const x of items){if(!(x.bytes instanceof ArrayBuffer))throw Error('new format missing');await request(s.media.put({bookId:x.bookId,id:x.id,blob:new Blob([x.bytes],{type:x.mime})}))}});db.close()}""")
-    print("PASS legacy v0.4 saved Blob recreated",flush=True)
     def reader():
         q.locator("article").filter(has_text="Synthetic-A").locator("a").click()
         q.wait_for_function("document.querySelector('#bookTitle')?.textContent === 'Synthetic-A'")
@@ -79,6 +76,31 @@ with sync_playwright() as p:
     q.locator("#backupFile").set_input_files(fp);q.locator("#backupImport").click()
     q.wait_for_function("document.querySelector('#status').textContent.includes('復元しました')")
     assert q.evaluate("(k)=>!!localStorage.getItem(k)",key)
+    # Verify recovery of unreadable old media without removing books or progress.
+    q.locator("#limit").fill("10");q.locator("#save").click()
+    q.wait_for_function("document.querySelector('#summary').textContent.startsWith('1 / 10冊')")
+    saved=q.evaluate("(k)=>localStorage.getItem(k)",key)
+    q.evaluate("""async()=>{const {openDB,transact,request}=await import('./db.mjs');const db=await openDB();await transact(db,['media'],'readwrite',async s=>{await request(s.media.put({bookId:'Synthetic-A',id:'audio',blob:null}))});db.close()}""")
+    register(a,"2 / 10冊")
+    assert q.evaluate("(k)=>localStorage.getItem(k)",key)==saved
+    reader();q.wait_for_function("document.querySelector('#player').getAttribute('src')?.startsWith('blob:')");q.locator("#play").click()
+    q.wait_for_function("!document.querySelector('#player').paused && document.querySelector('#player').currentTime>.1")
+    print("PASS same-book reimport repairs unreadable media and retains progress",flush=True)
+    shelf()
+    # Chromium can create legacy Blob fixtures. WebKit's ephemeral test context
+    # rejected that artificial write with UnknownError; do not confuse it with
+    # verification of the new ArrayBuffer format or actual iOS legacy data.
+    if os.environ.get('BROWSER','chromium')=='chromium':
+        # Recreate the v0.4 legacy Blob representation for the first book.
+        q.evaluate("""async()=>{const {openDB,transact,request}=await import('./db.mjs');const db=await openDB();await transact(db,['media'],'readwrite',async s=>{const items=await request(s.media.index('bookId').getAll('Synthetic-A'));for(const x of items){if(!(x.bytes instanceof ArrayBuffer))throw Error('new format missing');await request(s.media.put({bookId:x.bookId,id:x.id,blob:new Blob([x.bytes],{type:x.mime})}))}});db.close()}""")
+        print("PASS legacy v0.4 saved Blob recreated",flush=True)
+        reader();q.wait_for_function("document.querySelector('#player').getAttribute('src')?.startsWith('blob:')");q.locator("#play").click()
+        q.wait_for_function("!document.querySelector('#player').paused && document.querySelector('#player').currentTime>.1")
+        q.locator("#paperBtn").click()
+        q.wait_for_function("[...document.querySelectorAll('img.paper-image')].some(i=>i.complete&&i.naturalWidth>0)")
+        print("PASS Chromium legacy Blob playback and image",flush=True)
+    else:
+        print("NOT TESTED: WebKit legacy Blob fixture storage; real iOS legacy data still needs verification",flush=True)
     assert not errors,errors
     print("PASS progress export / restore; no page errors",flush=True)
     browser.close()
