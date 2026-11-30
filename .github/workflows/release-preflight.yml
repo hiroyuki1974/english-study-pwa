@@ -37,21 +37,28 @@ jobs:
           mkdir -p /tmp/synthetic-private-qa
           python3 - <<'PY'
           from pathlib import Path
-          import shutil
+          import struct,json,copy
           prefix=Path('tests/browser_smoke.py').read_text().split('url="https://hiroyuki1974.github.io/english-study-pwa/"',1)[0]
           assert 'def make_book(id):' in prefix and 'with sync_playwright() as p:' not in prefix
           scope={};exec(compile(prefix,'synthetic_fixture','exec'),scope)
           f=scope['make_book']('Synthetic-A')
-          shutil.copyfile(f,'/tmp/synthetic-private-qa/Synthetic-A.epbook')
+          raw=f.read_bytes();n=struct.unpack('>I',raw[8:12])[0];m=json.loads(raw[12:12+n]);b=json.loads(m['payloads']['BOOK_DATA'])
+          p2=copy.deepcopy(b['pages'][0]);p2.update(id='p2',number=2,block_ids=['b2'])
+          b2=copy.deepcopy(b['blocks'][0]);b2.update(id='b2',page_ids=['p2'],paragraphs=[{'text':'Second original synthetic page. '+('Long test paragraph. '*250)}])
+          b['pages'].append(p2);b['blocks'].append(b2);b['units'][0]['page_ids'].append('p2');b['units'][0]['block_ids'].append('b2');b['book']['pdf_page_count']=2
+          m['payloads']['BOOK_DATA']=json.dumps(b);h=json.dumps(m).encode()
+          Path('/tmp/synthetic-private-qa/Synthetic-A.epbook').write_bytes(b'EPBOOK01'+struct.pack('>I',len(h))+h+raw[12+n:])
           PY
           python3 tests/private_visual_qa.py --site /tmp/maintenance/english_pwa_v0.8_rc2_20261130.zip --books /tmp/synthetic-private-qa --out /tmp/synthetic-captures
           python3 - <<'PY'
           import json
           from pathlib import Path
           r=json.loads(Path('/tmp/synthetic-captures/Synthetic-A/capture-report.json').read_text())
-          assert r['capture_complete'] and len(r['screens'])==2 and not r['visual_review_complete']
+          assert r['capture_complete'] and len(r['screens'])==4 and not r['visual_review_complete']
           assert all(s['visual_status']=='NOT_REVIEWED' for s in r['screens'])
-          print('PASS synthetic text/paper capture; visual approval explicitly not claimed')
+          assert {(s['page_id'],s['mode']) for s in r['screens']}=={('p1','text'),('p1','paper'),('p2','text'),('p2','paper')}
+          assert len(next(s for s in r['screens'] if s['page_id']=='p2' and s['mode']=='text')['screenshots'])>1
+          print('PASS two-page synthetic capture, long page tiled; visual approval explicitly not claimed')
           PY
       - name: Prepare maintenance bundle (code and instructions only)
         run: |

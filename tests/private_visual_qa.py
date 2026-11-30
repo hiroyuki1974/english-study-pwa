@@ -38,41 +38,56 @@ def manifest(paths):
     if 12+n+sum(x["size"] for x in m["assets"])!=sum(p.stat().st_size for p in paths):raise ValueError("Incomplete package")
     return m,b,ed
 
-def wait_images(locator):
-    # Images may be lazy; in the visible card/page request decoding and record real failures.
-    result=locator.evaluate("""async el=>{const imgs=[...el.querySelectorAll('img')].filter(i=>i.getClientRects().length&&i.getAttribute('src'));
-      const bad=[]; for(const i of imgs){i.loading='eager';try{await Promise.race([i.decode(),new Promise((_,reject)=>setTimeout(()=>reject(Error('decode timeout')),12000))]);if(!i.naturalWidth)bad.push(i.getAttribute('alt')||'image')}catch(_){bad.push(i.getAttribute('alt')||'image')}}
-      return {images:imgs.length,broken:bad.length}}""")
-    if result["broken"]:raise RuntimeError(f'{result["broken"]} visible image(s) failed to decode')
-    return result["images"]
+def wait_images(q,locator):
+    # Force each relevant lazy image to load by scrolling it into view normally.
+    images=locator.locator("img[src],img[data-asset],img[data-img]")
+    count=0
+    for i in range(images.count()):
+        image=images.nth(i)
+        if not image.is_visible():continue
+        image.scroll_into_view_if_needed()
+        q.wait_for_function("(e)=>e.complete&&e.naturalWidth>0",arg=image.element_handle(),timeout=20000)
+        count+=1
+    return count
 
 def capture(q,selector,dest,require_image=False):
-    el=q.locator(selector);el.wait_for(state="visible");el.scroll_into_view_if_needed()
-    if require_image:
-        q.wait_for_function("""sel=>{const e=document.querySelector(sel);return e&&[...e.querySelectorAll('img')].some(i=>i.getClientRects().length&&i.complete&&i.naturalWidth>0)}""",arg=selector)
-    imgs=wait_images(el)
+    el=q.locator(selector);el.wait_for(state="visible")
+    assert el.count()==1,"Capture target must identify exactly one page or example"
+    el.scroll_into_view_if_needed()
+    imgs=wait_images(q,el)
     layout=el.evaluate("""e=>({w:e.clientWidth,h:e.clientHeight,scrollW:e.scrollWidth,scrollH:e.scrollHeight,
       textLength:(e.innerText||'').trim().length})""")
     if not imgs and not layout["textLength"]:raise RuntimeError("Empty content")
     if require_image and not imgs:raise RuntimeError("Expected paper image")
-    # Preserve the actual layout: tile a fixed-size scrolling content box instead of stretching it.
-    box=el.evaluate("""e=>{let n=e;while(n&&n!==document.body){const s=getComputedStyle(n);
-      if(n.scrollHeight>n.clientHeight+2&&n.clientHeight>20&&/auto|scroll/.test(s.overflowY))return {inside:n===e};n=n.parentElement}return null}""")
-    if box and box["inside"]:
-        before=el.evaluate("e=>e.scrollTop");size=el.evaluate("e=>({h:e.clientHeight,total:e.scrollHeight})")
-        step=max(1,size["h"]-24);limit=max(0,size["total"]-size["h"])
-        positions=list(range(0,limit+1,step))
-        if positions[-1]!=limit:positions.append(limit)
-        if len(positions)>200:raise RuntimeError("Excessive tile count; inspect manually")
-        images=[]
-        for i,pos in enumerate(positions):
-            el.evaluate("(e,v)=>e.scrollTop=v",pos)
-            q.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
-            fn=dest.with_name(dest.stem+f"-{i+1:03}"+dest.suffix);el.screenshot(path=str(fn),animations="disabled");images.append(fn.name)
-        el.evaluate("(e,v)=>e.scrollTop=v",before)
-    else:
-        el.screenshot(path=str(dest),animations="disabled");images=[dest.name]
-    return {"screenshots":images,"visible_images":imgs,"layout":layout,"visual_status":"NOT_REVIEWED"}
+    # In vertical reading, #content contains many sheets. Capture only the selected
+    # sheet/example, tile its actual scroll viewport, and never stretch the layout.
+    handle=el.evaluate_handle("""e=>{let n=e.parentElement;while(n&&n!==document.body&&n!==document.documentElement){
+      const s=getComputedStyle(n);
+      if(n.scrollHeight>n.clientHeight+2&&n.clientHeight>20&&/auto|scroll/.test(s.overflowY))return n;n=n.parentElement}
+      return document.scrollingElement}""")
+    scroller=handle.as_element()
+    if scroller is None:raise RuntimeError("Missing scroll container")
+    geometry=el.evaluate("""(e,s)=>{const doc=s===document.scrollingElement,r=e.getBoundingClientRect(),
+      sr=doc?{top:0}:s.getBoundingClientRect(),h=doc?window.innerHeight:s.clientHeight,
+      top=r.top-sr.top+s.scrollTop,bottom=r.bottom-sr.top+s.scrollTop;
+      return {doc,h,top,bottom,limit:Math.max(0,s.scrollHeight-h),before:s.scrollTop}}""",scroller)
+    h=geometry["h"];limit=geometry["limit"]
+    start=max(0,min(limit,int(geometry["top"])-4))
+    end=max(start,min(limit,int(geometry["bottom"])-h+4))
+    step=max(1,h-48);positions=list(range(start,end+1,step))
+    if positions[-1]!=end:positions.append(end)
+    if len(positions)>200:raise RuntimeError("Excessive tile count; inspect manually")
+    screenshots=[]
+    for i,pos in enumerate(positions):
+        scroller.evaluate("(e,v)=>e.scrollTop=v",pos)
+        q.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
+        fn=dest if len(positions)==1 else dest.with_name(dest.stem+f"-{i+1:03}"+dest.suffix)
+        if geometry["doc"]:q.screenshot(path=str(fn),animations="disabled")
+        else:scroller.screenshot(path=str(fn),animations="disabled")
+        screenshots.append(fn.name)
+    scroller.evaluate("(e,v)=>e.scrollTop=v",geometry["before"])
+    handle.dispose()
+    return {"screenshots":screenshots,"visible_images":imgs,"layout":layout,"scroll_positions":positions,"visual_status":"NOT_REVIEWED"}
 
 def select_value(q,selector,value):
     q.locator(selector).evaluate("""(e,v)=>{if(![...e.options].some(o=>o.value===v))throw Error('unreachable selector value');
@@ -118,14 +133,15 @@ def check_book(browser,origin,name,paths,out):
                 pid=page["id"];owners=[u for u in b["units"] if pid in u.get("page_ids",[]) and u["id"]!="unassigned-audio"]
                 for mode in ("text","paper"):
                     try:
-                        if not owners:raise RuntimeError("Page not assigned to a readable unit")
-                        if not q.locator("#page").evaluate("(e,v)=>[...e.options].some(o=>o.value===v)",pid):
-                            select_value(q,"#unit",owners[0]["id"])
-                        select_value(q,"#page",pid)
-                        q.wait_for_function("(v)=>document.querySelector('#page').value===v",arg=pid)
                         q.locator("#"+("textBtn" if mode=="text" else "paperBtn")).click()
-                        # Source-image pages remain legitimate in text mode.
-                        r=capture(q,"#content",folder/f'page-{int(page["number"]):05}-{mode}.png',mode=="paper" and bool(page.get("paper_asset_id")))
+                        target="section.sheet[data-page="+json.dumps(pid,ensure_ascii=False)+"]"
+                        # Prefer the actual physical sheet, including pages without unit ownership.
+                        if q.locator(target).count()!=1:
+                            if not owners:raise RuntimeError("Page not rendered and no readable unit")
+                            if not q.locator("#page").evaluate("(e,v)=>[...e.options].some(o=>o.value===v)",pid):
+                                select_value(q,"#unit",owners[0]["id"])
+                            select_value(q,"#page",pid)
+                        r=capture(q,target,folder/f'page-{int(page["number"]):05}-{mode}.png',mode=="paper" and bool(page.get("paper_asset_id")))
                         report["screens"].append({"page_id":pid,"page_number":page["number"],"mode":mode,**r})
                     except Exception as e:report["errors"].append(f'page {page.get("number")} {mode}: {e}')
             report["expected"]=2*len(b["pages"])
