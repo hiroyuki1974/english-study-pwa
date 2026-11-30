@@ -24,7 +24,7 @@ jobs:
       - name: Verify and extract application-only release
         run: |
           cat release-parts/part-*.b64 | base64 --decode > /tmp/release.zip
-          echo '27311170f7a808a046ee850b9844bc82239df17d00c222ecc469f22b3c2c7cef  /tmp/release.zip' | sha256sum -c -
+          echo '343b3a2a1acd550360af9e042384d69d6b7a52faa18e8c594f0526a831c4b744  /tmp/release.zip' | sha256sum -c -
           python3 - <<'PY'
           import pathlib, json, hashlib, zipfile
           p = pathlib.Path('site')
