@@ -1,0 +1,67 @@
+name: Release package and private-QA tool preflight (no deployment)
+on:
+  push:
+    branches: [release-v0.8-ready]
+    paths: ['.github/workflows/release-preflight.yml','tests/private_visual_qa.py','release-parts/**','MAINTENANCE.md']
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify exact tested application ZIP
+        run: |
+          mkdir -p /tmp/maintenance
+          cat release-parts/part-*.b64 | base64 --decode > /tmp/maintenance/english_pwa_v0.8_rc2_20261130.zip
+          echo 'd597941d5066880d1a7d494a28415d42a6bc52b5651264e256af84edbcd3c9e2  /tmp/maintenance/english_pwa_v0.8_rc2_20261130.zip' | sha256sum -c -
+          python3 - <<'PY'
+          import zipfile,hashlib,json
+          from pathlib import Path
+          allow={".nojekyll","app.mjs","apple-touch-icon.png","backup.mjs","db.mjs","duo-reader.html","duo-reader.mjs","icon-192.png","icon-512.png","icon.svg","index.html","manifest.json","package.mjs","policy.mjs","reader.html","release-manifest.json","sw.js"}
+          with zipfile.ZipFile('/tmp/maintenance/english_pwa_v0.8_rc2_20261130.zip') as z:
+              assert len(z.namelist())==len(allow) and set(z.namelist())==allow
+              manifest=json.loads(z.read('release-manifest.json'))
+              assert set(manifest)==allow-{'.nojekyll','sw.js','release-manifest.json'}
+              assert all(hashlib.sha256(z.read(k)).hexdigest()==v for k,v in manifest.items())
+          print('PASS exact tested application ZIP, allowlist and internal hashes')
+          PY
+      - name: Install local capture tool test runtime
+        run: |
+          python3 -m pip install playwright
+          python3 -m playwright install --with-deps chromium
+          sudo apt-get install -y ffmpeg
+      - name: Test capture harness with one wholly synthetic book
+        run: |
+          mkdir -p /tmp/synthetic-private-qa
+          python3 - <<'PY'
+          from pathlib import Path
+          import shutil
+          prefix=Path('tests/browser_smoke.py').read_text().split('url="https://hiroyuki1974.github.io/english-study-pwa/"',1)[0]
+          assert 'def make_book(id):' in prefix and 'with sync_playwright() as p:' not in prefix
+          scope={};exec(compile(prefix,'synthetic_fixture','exec'),scope)
+          f=scope['make_book']('Synthetic-A')
+          shutil.copyfile(f,'/tmp/synthetic-private-qa/Synthetic-A.epbook')
+          PY
+          python3 tests/private_visual_qa.py --site /tmp/maintenance/english_pwa_v0.8_rc2_20261130.zip --books /tmp/synthetic-private-qa --out /tmp/synthetic-captures
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          r=json.loads(Path('/tmp/synthetic-captures/Synthetic-A/capture-report.json').read_text())
+          assert r['capture_complete'] and len(r['screens'])==2 and not r['visual_review_complete']
+          assert all(s['visual_status']=='NOT_REVIEWED' for s in r['screens'])
+          print('PASS synthetic text/paper capture; visual approval explicitly not claimed')
+          PY
+      - name: Prepare maintenance bundle (code and instructions only)
+        run: |
+          cp MAINTENANCE.md /tmp/maintenance/
+          cp tests/private_visual_qa.py /tmp/maintenance/
+          cp tests/browser_smoke.py /tmp/maintenance/
+          cp .github/workflows/pages.yml /tmp/maintenance/pages.yml
+          cp .github/workflows/browser-smoke.yml /tmp/maintenance/browser-smoke.yml
+      - uses: actions/upload-artifact@v4
+        with:
+          name: english-pwa-v0.8-maintenance
+          path: /tmp/maintenance/
+          retention-days: 7
