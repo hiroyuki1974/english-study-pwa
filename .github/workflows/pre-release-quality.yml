@@ -11,7 +11,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -37,6 +37,8 @@ jobs:
           assert all(hashlib.sha256((p/n).read_bytes()).hexdigest()==h for n,h in m.items())
           print('PASS application-only archive and shell hashes')
           PY
+      - name: Apply RC2 multipart transport support
+        run: python3 tests/patch_multipart_rc2.py /tmp/qa/site
       - name: Install browser test runtime
         run: |
           python3 -m pip install playwright
@@ -51,3 +53,12 @@ jobs:
           sed -e 's|https://hiroyuki1974.github.io/english-study-pwa/|http://127.0.0.1:8767/|' -e 's/v0\.7/v0.8/g' tests/browser_smoke.py >/tmp/qa/regression.py
           python3 /tmp/qa/regression.py
           python3 /tmp/qa/quality_smoke.py
+          python3 tests/multipart_smoke.py
+      - name: Archive tested application only
+        if: matrix.browser == 'chromium'
+        uses: actions/upload-artifact@v4
+        with:
+          name: english-pwa-v0.8-rc2-app-only
+          path: /tmp/qa/site/
+          include-hidden-files: true
+          retention-days: 7
