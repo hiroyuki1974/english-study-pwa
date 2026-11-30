@@ -37,8 +37,22 @@ jobs:
           assert all(hashlib.sha256((p/n).read_bytes()).hexdigest()==h for n,h in m.items())
           print('PASS application-only archive and shell hashes')
           PY
-      - name: Apply RC2 multipart transport support
-        run: python3 tests/patch_multipart_rc2.py /tmp/qa/site
+      - name: Replace app with exact RC3 candidate, preserve synthetic tests
+        run: |
+          cat rc3-parts/part-*.b64 | base64 --decode > /tmp/rc3.zip
+          echo '87eef28c7f987841d04d7df15686f0c6de21e80cf4dd823510c44fb477478d3b  /tmp/rc3.zip' | sha256sum -c -
+          python3 - <<'PY'
+          import pathlib,zipfile,json,hashlib
+          p=pathlib.Path('/tmp/qa/site')
+          allow={'index.html','app.mjs','db.mjs','package.mjs','policy.mjs','backup.mjs','reader.html','duo-reader.html','duo-reader.mjs','manifest.json','icon.svg','apple-touch-icon.png','icon-192.png','icon-512.png','sw.js','release-manifest.json','.nojekyll'}
+          with zipfile.ZipFile('/tmp/rc3.zip') as z:
+              assert len(z.namelist())==len(allow) and set(z.namelist())==allow
+              z.extractall(p)
+          m=json.loads((p/'release-manifest.json').read_text())
+          assert set(m)==allow-{'sw.js','release-manifest.json','.nojekyll'}
+          assert all(hashlib.sha256((p/n).read_bytes()).hexdigest()==h for n,h in m.items())
+          print('PASS exact RC3 application-only archive and shell hashes')
+          PY
       - name: Install browser test runtime
         run: |
           python3 -m pip install playwright
@@ -59,7 +73,7 @@ jobs:
         if: matrix.browser == 'chromium'
         uses: actions/upload-artifact@v4
         with:
-          name: english-pwa-v0.8-rc2-app-only
+          name: english-pwa-v0.8-rc3-app-only
           path: /tmp/qa/site/
           include-hidden-files: true
           retention-days: 7
