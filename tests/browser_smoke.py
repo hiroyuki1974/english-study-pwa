@@ -30,7 +30,7 @@ with sync_playwright() as p:
     q.on("dialog",lambda d:d.accept())
     q.goto(url,wait_until="domcontentloaded")
     q.wait_for_function("navigator.serviceWorker.controller !== null")
-    assert 'v0.9' in q.locator('h1').inner_text()
+    assert 'v1.0' in q.locator('h1').inner_text()
     print("PASS published HTTPS / service worker",flush=True)
     assert q.locator('meta[name="apple-mobile-web-app-title"]').get_attribute('content')=='英語教材'
     assert q.locator('link[rel="apple-touch-icon"]').get_attribute('href')=='apple-touch-icon.png'
