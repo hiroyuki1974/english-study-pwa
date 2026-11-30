@@ -19,7 +19,7 @@ with tempfile.TemporaryDirectory() as td:
     with zipfile.ZipFile(io.BytesIO(old_zip)) as z:z.extractall(live)
     assert (live/"index.html").exists()
     new=Path("/tmp/qa/site")
-    assert "v0.9" in (new/"index.html").read_text()
+    assert "v1.0" in (new/"index.html").read_text()
     class Handler(SimpleHTTPRequestHandler):
         def end_headers(self):
             self.send_header("Cache-Control","no-store")
@@ -78,14 +78,14 @@ with tempfile.TemporaryDirectory() as td:
         shelf()
         print("PASS failed update keeps v0.8 offline books, audio, progress and cache",flush=True)
         ctx.set_offline(False);publish(False);assert update()=="activated"
-        q.reload();q.wait_for_selector("article");assert "v0.9" in q.locator("h1").inner_text()
+        q.reload();q.wait_for_selector("article");assert "v1.0" in q.locator("h1").inner_text()
         assert q.locator("article").count()==2 and "2 / 4冊" in q.locator("#summary").inner_text()
         assert q.evaluate("(k)=>localStorage.getItem(k)",key)==saved
         ctx.set_offline(True);q.reload();q.wait_for_selector("article")
         reader();q.locator("#play").click();q.wait_for_function("!document.querySelector('#player').paused && document.querySelector('#player').currentTime>.1")
         q.locator("#paperBtn").click();q.wait_for_function("[...document.querySelectorAll('img.paper-image')].some(i=>i.complete&&i.naturalWidth>0)")
         assert not errors,errors
-        print("PASS v0.8 -> v0.9 upgrade keeps two existing books, settings, study record and offline media",flush=True)
+        print("PASS v0.8 -> v1.0 upgrade keeps two existing books, settings, study record and offline media",flush=True)
         browser.close()
     finally:
         server.shutdown()
