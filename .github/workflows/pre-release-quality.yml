@@ -1,0 +1,53 @@
+name: Pre-release quality checks (synthetic only)
+on:
+  push:
+    branches: [qa-20261130]
+    paths:
+      - 'qa-parts/**'
+      - '.github/workflows/pre-release-quality.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    env:
+      BROWSER: ${{ matrix.browser }}
+      QA_URL: http://127.0.0.1:8767/
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify application-only QA archive
+        run: |
+          cat qa-parts/part-*.b64 | base64 --decode > /tmp/qa.zip
+          echo '79acbf0026e5b53e9a5c7e920305aa5a466ba5051e529bf054348488bc0249b4  /tmp/qa.zip' | sha256sum -c -
+          python3 - <<'PY'
+          import pathlib,zipfile,json,hashlib
+          allow={'index.html','app.mjs','db.mjs','package.mjs','policy.mjs','backup.mjs','reader.html','duo-reader.html','duo-reader.mjs','manifest.json','icon.svg','apple-touch-icon.png','icon-192.png','icon-512.png','sw.js','release-manifest.json','.nojekyll'}
+          with zipfile.ZipFile('/tmp/qa.zip') as z:
+              assert len(z.namelist())==18 and set(z.namelist())=={'site/'+n for n in allow}|{'quality_smoke.py'}
+              z.extractall('/tmp/qa')
+          p=pathlib.Path('/tmp/qa/site')
+          m=json.loads((p/'release-manifest.json').read_text())
+          assert set(m)==allow-{'sw.js','release-manifest.json','.nojekyll'}
+          assert all(hashlib.sha256((p/n).read_bytes()).hexdigest()==h for n,h in m.items())
+          print('PASS application-only archive and shell hashes')
+          PY
+      - name: Install browser test runtime
+        run: |
+          python3 -m pip install playwright
+          python3 -m playwright install --with-deps ${{ matrix.browser }}
+          sudo apt-get install -y ffmpeg
+      - name: Run regression and new features without publishing
+        run: |
+          python3 -m http.server 8767 --bind 127.0.0.1 --directory /tmp/qa/site >/tmp/qa-server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8767/ >/dev/null && break; sleep 1; done
+          sed 's|https://hiroyuki1974.github.io/english-study-pwa/|http://127.0.0.1:8767/|' tests/browser_smoke.py >/tmp/qa/regression.py
+          python3 /tmp/qa/regression.py
+          python3 /tmp/qa/quality_smoke.py
