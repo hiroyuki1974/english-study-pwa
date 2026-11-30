@@ -54,6 +54,7 @@ jobs:
           python3 /tmp/qa/regression.py
           python3 /tmp/qa/quality_smoke.py
           python3 tests/multipart_smoke.py
+          python3 tests/upgrade_smoke.py
       - name: Archive tested application only
         if: matrix.browser == 'chromium'
         uses: actions/upload-artifact@v4
