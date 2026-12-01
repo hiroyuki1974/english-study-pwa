@@ -20,7 +20,7 @@ def make_book(id):
         assets.append({"id":aid,"mime":mime,"offset":offset,"size":len(b),"sha256":hashlib.sha256(b).hexdigest()});offset+=len(b)
     m=json.dumps({"format":1,"bookId":id,"title":id,"payloads":payload,"assets":assets,"sourceSha256":hashlib.sha256(id.encode()).hexdigest()}).encode()
     path=Path("/tmp")/(id+".epbook");path.write_bytes(b"EPBOOK01"+struct.pack(">I",len(m))+m+image+audio);return path
-url="https://hiroyuki1974.github.io/english-study-pwa/"
+url=os.environ.get("PWA_TEST_URL","https://hiroyuki1974.github.io/english-study-pwa/")
 a=make_book("Synthetic-A"); b=make_book("Synthetic-B")
 with sync_playwright() as p:
     browser=getattr(p,os.environ.get('BROWSER','chromium')).launch()
@@ -30,7 +30,7 @@ with sync_playwright() as p:
     q.on("dialog",lambda d:d.accept())
     q.goto(url,wait_until="domcontentloaded")
     q.wait_for_function("navigator.serviceWorker.controller !== null")
-    assert 'v1.0' in q.locator('h1').inner_text()
+    assert os.environ.get('PWA_TEST_VERSION','v1.1') in q.locator('h1').inner_text()
     print("PASS published HTTPS / service worker",flush=True)
     assert q.locator('meta[name="apple-mobile-web-app-title"]').get_attribute('content')=='英語教材'
     assert q.locator('link[rel="apple-touch-icon"]').get_attribute('href')=='apple-touch-icon.png'

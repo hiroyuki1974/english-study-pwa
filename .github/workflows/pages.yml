@@ -1,7 +1,7 @@
 name: Publish English study PWA
 on:
   push:
-    branches: [main]
+    branches: [main, release-v1.1-obama-20261201]
     paths:
       - 'release-parts/**'
       - '.github/workflows/pages.yml'
@@ -14,7 +14,43 @@ concurrency:
   group: pages
   cancel-in-progress: false
 jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    env:
+      BROWSER: ${{ matrix.browser }}
+      PWA_TEST_URL: http://127.0.0.1:8765/
+      PWA_TEST_VERSION: v1.1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify candidate and previous release archives
+        run: |
+          cat release-parts/part-*.b64 | base64 --decode > /tmp/candidate.zip
+          echo '5f1a0d68c21b0f233a4207a78d84c86b8166cfd3625d37985fcc313761562ed7  /tmp/candidate.zip' | sha256sum -c -
+          for i in $(seq -w 0 11); do git show 87849634747dce187c3fab2caba5a5bbc9ace25b:release-parts/part-0${i}.b64; done | base64 --decode > /tmp/old.zip
+          echo 'f5db0a345ec12672f7d2c3fdb2eab8f9f8723ec5ba76e5d748e6d740c15068e3  /tmp/old.zip' | sha256sum -c -
+          python3 -m zipfile -e /tmp/candidate.zip /tmp/candidate
+          python3 -m zipfile -e /tmp/old.zip /tmp/previous
+      - name: Install browser test runtime
+        run: |
+          python3 -m pip install playwright
+          python3 -m playwright install --with-deps ${{ matrix.browser }}
+          sudo apt-get install -y ffmpeg
+      - name: Test local candidate using only synthetic data
+        run: |
+          python3 -m http.server 8765 --directory /tmp/candidate >/tmp/pwa-server.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8765/index.html >/dev/null && break; sleep 1; done
+          python3 tests/browser_smoke.py
+          python3 tests/obama_v11.py
   deploy:
+    needs: preflight
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
@@ -24,7 +60,7 @@ jobs:
       - name: Verify and extract application-only release
         run: |
           cat release-parts/part-*.b64 | base64 --decode > /tmp/release.zip
-          echo 'f5db0a345ec12672f7d2c3fdb2eab8f9f8723ec5ba76e5d748e6d740c15068e3  /tmp/release.zip' | sha256sum -c -
+          echo '5f1a0d68c21b0f233a4207a78d84c86b8166cfd3625d37985fcc313761562ed7  /tmp/release.zip' | sha256sum -c -
           python3 - <<'PY'
           import pathlib, json, hashlib, zipfile
           p = pathlib.Path('site')

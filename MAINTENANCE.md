@@ -1,3 +1,9 @@
+# v1.1 candidate — 2026-12-01
+- Obama listening UI: exact CD/track buttons immediately before corresponding English text; shared header and button factory; source-page pairing preserved.
+- Candidate application ZIP SHA-256: 5f1a0d68c21b0f233a4207a78d84c86b8166cfd3625d37985fcc313761562ed7
+- Real book generated-DOM comparison: Obama 198 reading/paper pages, 61 paired pages, 185 listening blocks preserved; CNN 137, Movie 206, Listening A+ 182, Advanced 490 unchanged; DUO reader files byte-identical. Actual books are NOT included in this repository or CI.
+- Prepublication browser gate uses entirely synthetic data. Device hardware testing remains separate.
+
 # 英語教材PWA v1.0 — 公開・保守記録
 - v1.0 は公開前検査に合格したアプリZIPそのものを配布。SHA-256 f5db0a345ec12672f7d2c3fdb2eab8f9f8723ec5ba76e5d748e6d740c15068e3、202168 bytes。旧v0.9は4c0dff588c7c091906737ef4626afa08fa4f3fa0。URL・データベース・教材登録形式・学習記録は変更しない。
 - 公開前検査 https://github.com/hiroyuki1974/english-study-pwa/actions/runs/46425434989 ：Chromium/WebKit合格。Advancedの語句・表現欄の原紙面参照、文字保持、未対象欄、オフライン、v0.7/0.8/0.9からの更新と失敗時の旧版維持を含む。
