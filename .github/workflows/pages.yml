@@ -48,7 +48,12 @@ jobs:
           python3 -m http.server 8765 --directory /tmp/candidate >/tmp/pwa-server.log 2>&1 &
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8765/index.html >/dev/null && break; sleep 1; done
           python3 tests/browser_smoke.py
-          python3 tests/obama_v11.py
+      - name: Test candidate Obama UI independently
+        if: always()
+        run: python3 tests/obama_v11_fresh.py
+      - name: Test upgrade and retention (mandatory)
+        if: always()
+        run: python3 tests/obama_v11.py
   deploy:
     needs: preflight
     if: github.ref == 'refs/heads/main'

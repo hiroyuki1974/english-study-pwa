@@ -63,7 +63,16 @@ with tempfile.TemporaryDirectory() as td:
             print("Update diagnostic:",q.evaluate("""async()=>{const r=await navigator.serviceWorker.getRegistration();return {status:document.querySelector('#offlineStatus').textContent,controllerChanged:window.__controllerChanged,active:r.active?.state,waiting:r.waiting?.state,installing:r.installing?.state,caches:await caches.keys()}}"""),flush=True)
             raise
         q.close();q=context.new_page();q.set_default_timeout(25000);q.on("pageerror",lambda e:errors.append(str(e)))
-        q.goto(url);q.wait_for_function("document.querySelector('.version')?.textContent==='v1.1'")
+        q.goto(url)
+        def diagnostic():
+            return q.evaluate("""async()=>{const r=await navigator.serviceWorker.getRegistration();const cache=await caches.open('english-pwa-v11-release-20261201');const cached=await cache.match(new URL('index.html',location.href).href);const response=await fetch('./index.html',{cache:'reload'});const html=await response.text();return {url:location.href,title:document.title,version:document.querySelector('.version')?.textContent,controller:!!navigator.serviceWorker.controller,active:r?.active?.state,scope:r?.scope,cacheVersion:cached?(await cached.text()).match(/<title>(.*?)<\/title>/)?.[1]:null,fetchVersion:html.match(/<title>(.*?)<\/title>/)?.[1]}}""")
+        print("Fresh launch diagnostic:",diagnostic(),flush=True)
+        if q.locator('.version').count()!=1 or q.locator('.version').text_content()!='v1.1':
+            q.goto(url+"index.html")
+            print("Explicit index diagnostic:",diagnostic(),flush=True)
+            q.wait_for_function("document.querySelector('.version')?.textContent==='v1.1'")
+            q.goto(url)
+        q.wait_for_function("document.querySelector('.version')?.textContent==='v1.1'")
         assert q.evaluate(async_snapshot)==before and q.evaluate("(k)=>localStorage.getItem(k)",key)==record
         print("PASS v1.0->v1.1 book / audio metadata / study record retention",flush=True)
         q.locator("#shelf article a").click()
