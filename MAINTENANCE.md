@@ -1,3 +1,9 @@
+# v1.1 revised release candidate — 2026-12-01
+- Candidate SHA-256 28734905fa495ef475c15cfcab33af86d3280b9f1a854ed5b3eaecf40ed6fd43
+- Obama continuous playback keeps the media element and prefetches at most the next local audio asset. No private material in CI.
+- Verified shell cache response and controller-version handshake; ordinary root reload is mandatory in tests. No data deletion or schema change.
+- Candidate only until both browser jobs pass.
+
 # v1.1 candidate — 2026-12-01
 - Obama listening UI: exact CD/track buttons immediately before corresponding English text; shared header and button factory; source-page pairing preserved.
 - Candidate application ZIP SHA-256: 5f1a0d68c21b0f233a4207a78d84c86b8166cfd3625d37985fcc313761562ed7

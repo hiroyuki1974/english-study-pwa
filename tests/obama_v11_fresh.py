@@ -59,11 +59,16 @@ with tempfile.TemporaryDirectory() as td:
             assert tid in q.locator(".listen-reading-meta").inner_text()
             q.evaluate("document.querySelector('#player').pause()")
         print("PASS exact disc-aware inline buttons, actual playback and selected-track header",flush=True)
-        q.locator('button[data-play-track="CD1-18"]').click()
-        q.wait_for_function("!document.querySelector('#player').paused")
         q.locator(".listen-continuous input").check()
-        q.evaluate("()=>{const a=document.querySelector('#player');a.currentTime=a.duration-.2}")
-        q.wait_for_function("document.querySelector('#track').value==='CD2-18'&&!document.querySelector('#player').paused")
+        q.locator('button[data-play-track="CD1-18"]').click()
+        q.wait_for_function("document.querySelector('#track').value==='CD1-18'&&!document.querySelector('#player').paused&&document.querySelector('#player').currentTime>.1")
+        # Natural end, never fake ended or seek near the end.
+        q.evaluate("""()=>{window.__events=[];const a=document.querySelector('#player');for(const n of ['ended','play','playing','pause','error','waiting','seeking','seeked'])a.addEventListener(n,()=>window.__events.push([n,a.currentTime,a.duration,document.querySelector('#track').value]))}""")
+        try:
+            q.wait_for_function("document.querySelector('#track').value==='CD2-18'&&!document.querySelector('#player').paused&&document.querySelector('#player').currentTime>.1",timeout=30000)
+        except Exception:
+            print("Continuous diagnostic:",q.evaluate("""()=>({events:window.__events,track:document.querySelector('#track').value,paused:document.querySelector('#player').paused,ended:document.querySelector('#player').ended,status:document.querySelector('#status').textContent,continuous:document.querySelector('#continuous').checked})"""),flush=True)
+            raise
         q.evaluate("document.querySelector('#player').pause()")
         print("PASS continuous playback",flush=True)
         for device in ("go7","palma2","iphone"):

@@ -54,25 +54,16 @@ with tempfile.TemporaryDirectory() as td:
         record=q.evaluate("(k)=>localStorage.getItem(k)",key);assert record
         async_snapshot="""async()=>{const m=await import('./db.mjs');const db=await m.openDB();try{return await m.transact(db,['books','media','catalog'],'readonly',async s=>({books:await m.request(s.books.getAll()),media:await m.request(s.media.count()),catalog:await m.request(s.catalog.getAll())}))}finally{db.close()}}"""
         before=q.evaluate(async_snapshot)
-        q.evaluate("""()=>{window.__oldController=navigator.serviceWorker.controller;window.__controllerChanged=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{window.__controllerChanged=navigator.serviceWorker.controller!==window.__oldController})}""")
-        shutil.copytree("/tmp/candidate",site,dirs_exist_ok=True)
+        shutil.copytree("/tmp/candidate",site,dirs_exist_ok=True,copy_function=shutil.copyfile)
         q.locator("#update").click()
         try:
-            q.wait_for_function("""async()=>{const r=await navigator.serviceWorker.getRegistration();if(!window.__controllerChanged||r.installing||r.waiting||r.active?.state!=='activated')return false;const c=await caches.open('english-pwa-v11-release-20261201');return (await c.keys()).length===14}""",timeout=60000)
-        except Exception:
-            print("Update diagnostic:",q.evaluate("""async()=>{const r=await navigator.serviceWorker.getRegistration();return {status:document.querySelector('#offlineStatus').textContent,controllerChanged:window.__controllerChanged,active:r.active?.state,waiting:r.waiting?.state,installing:r.installing?.state,caches:await caches.keys()}}"""),flush=True)
-            raise
-        q.close();q=context.new_page();q.set_default_timeout(25000);q.on("pageerror",lambda e:errors.append(str(e)))
-        q.goto(url)
-        def diagnostic():
-            return q.evaluate("""async()=>{const r=await navigator.serviceWorker.getRegistration();const cache=await caches.open('english-pwa-v11-release-20261201');const cached=await cache.match(new URL('index.html',location.href).href);const response=await fetch('./index.html',{cache:'reload'});const html=await response.text();return {url:location.href,title:document.title,version:document.querySelector('.version')?.textContent,controller:!!navigator.serviceWorker.controller,active:r?.active?.state,scope:r?.scope,cacheVersion:cached?(await cached.text()).match(/<title>(.*?)<\/title>/)?.[1]:null,fetchVersion:html.match(/<title>(.*?)<\/title>/)?.[1]}}""")
-        print("Fresh launch diagnostic:",diagnostic(),flush=True)
-        if q.locator('.version').count()!=1 or q.locator('.version').text_content()!='v1.1':
-            q.goto(url+"index.html")
-            print("Explicit index diagnostic:",diagnostic(),flush=True)
+            q.wait_for_function("""async()=>{const r=await navigator.serviceWorker.getRegistration();const c=navigator.serviceWorker.controller;if(!c||r.installing||r.waiting||r.active?.state!=='activated')return false;const ch=new MessageChannel();return await new Promise(resolve=>{const timer=setTimeout(()=>resolve(false),600);ch.port1.onmessage=e=>{clearTimeout(timer);resolve(e.data?.cache==='english-pwa-v11-release-20261201-r2'&&e.data?.version==='1.1')};c.postMessage('release-status',[ch.port2])})}""",timeout=60000)
+            q.reload(wait_until="domcontentloaded")
             q.wait_for_function("document.querySelector('.version')?.textContent==='v1.1'")
-            q.goto(url)
-        q.wait_for_function("document.querySelector('.version')?.textContent==='v1.1'")
+        except Exception:
+            print("Upgrade diagnostic:",q.evaluate("""async()=>({title:document.title,version:document.querySelector('.version')?.textContent,caches:await caches.keys(),status:document.querySelector('#offlineStatus')?.textContent})"""),flush=True)
+            raise
+        assert q.url==url
         assert q.evaluate(async_snapshot)==before and q.evaluate("(k)=>localStorage.getItem(k)",key)==record
         print("PASS v1.0->v1.1 book / audio metadata / study record retention",flush=True)
         q.locator("#shelf article a").click()
@@ -87,11 +78,16 @@ with tempfile.TemporaryDirectory() as td:
             assert tid in q.locator(".listen-reading-meta").inner_text()
             q.evaluate("document.querySelector('#player').pause()")
         print("PASS exact disc-aware inline buttons, actual playback and selected-track header",flush=True)
-        q.locator('button[data-play-track="CD1-18"]').click()
-        q.wait_for_function("!document.querySelector('#player').paused")
         q.locator(".listen-continuous input").check()
-        q.evaluate("()=>{const a=document.querySelector('#player');a.currentTime=a.duration-.2}")
-        q.wait_for_function("document.querySelector('#track').value==='CD2-18'&&!document.querySelector('#player').paused")
+        q.locator('button[data-play-track="CD1-18"]').click()
+        q.wait_for_function("document.querySelector('#track').value==='CD1-18'&&!document.querySelector('#player').paused&&document.querySelector('#player').currentTime>.1")
+        # Natural end, never fake ended or seek near the end.
+        q.evaluate("""()=>{window.__events=[];const a=document.querySelector('#player');for(const n of ['ended','play','playing','pause','error','waiting','seeking','seeked'])a.addEventListener(n,()=>window.__events.push([n,a.currentTime,a.duration,document.querySelector('#track').value]))}""")
+        try:
+            q.wait_for_function("document.querySelector('#track').value==='CD2-18'&&!document.querySelector('#player').paused&&document.querySelector('#player').currentTime>.1",timeout=30000)
+        except Exception:
+            print("Continuous diagnostic:",q.evaluate("""()=>({events:window.__events,track:document.querySelector('#track').value,paused:document.querySelector('#player').paused,ended:document.querySelector('#player').ended,status:document.querySelector('#status').textContent,continuous:document.querySelector('#continuous').checked})"""),flush=True)
+            raise
         q.evaluate("document.querySelector('#player').pause()")
         print("PASS continuous playback",flush=True)
         for device in ("go7","palma2","iphone"):

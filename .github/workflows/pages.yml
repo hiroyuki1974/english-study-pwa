@@ -33,7 +33,7 @@ jobs:
       - name: Verify candidate and previous release archives
         run: |
           cat release-parts/part-*.b64 | base64 --decode > /tmp/candidate.zip
-          echo '5f1a0d68c21b0f233a4207a78d84c86b8166cfd3625d37985fcc313761562ed7  /tmp/candidate.zip' | sha256sum -c -
+          echo '28734905fa495ef475c15cfcab33af86d3280b9f1a854ed5b3eaecf40ed6fd43  /tmp/candidate.zip' | sha256sum -c -
           for i in $(seq -w 0 11); do git show 87849634747dce187c3fab2caba5a5bbc9ace25b:release-parts/part-0${i}.b64; done | base64 --decode > /tmp/old.zip
           echo 'f5db0a345ec12672f7d2c3fdb2eab8f9f8723ec5ba76e5d748e6d740c15068e3  /tmp/old.zip' | sha256sum -c -
           python3 -m zipfile -e /tmp/candidate.zip /tmp/candidate
@@ -66,7 +66,7 @@ jobs:
       - name: Verify and extract application-only release
         run: |
           cat release-parts/part-*.b64 | base64 --decode > /tmp/release.zip
-          echo '5f1a0d68c21b0f233a4207a78d84c86b8166cfd3625d37985fcc313761562ed7  /tmp/release.zip' | sha256sum -c -
+          echo '28734905fa495ef475c15cfcab33af86d3280b9f1a854ed5b3eaecf40ed6fd43  /tmp/release.zip' | sha256sum -c -
           python3 - <<'PY'
           import pathlib, json, hashlib, zipfile
           p = pathlib.Path('site')
