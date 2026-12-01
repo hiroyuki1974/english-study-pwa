@@ -54,9 +54,16 @@ with tempfile.TemporaryDirectory() as td:
         record=q.evaluate("(k)=>localStorage.getItem(k)",key);assert record
         async_snapshot="""async()=>{const m=await import('./db.mjs');const db=await m.openDB();try{return await m.transact(db,['books','media','catalog'],'readonly',async s=>({books:await m.request(s.books.getAll()),media:await m.request(s.media.count()),catalog:await m.request(s.catalog.getAll())}))}finally{db.close()}}"""
         before=q.evaluate(async_snapshot)
-        shutil.copytree("/tmp/candidate",site,dirs_exist_ok=True);q.locator("#update").click()
-        q.wait_for_function("async()=>{const r=await navigator.serviceWorker.getRegistration();return (await caches.keys()).includes('english-pwa-v11-release-20261201')&&!r.installing&&!r.waiting&&r.active?.state==='activated'}")
-        q.reload();q.wait_for_function("document.querySelector('.version')?.textContent==='v1.1'")
+        q.evaluate("""()=>{window.__oldController=navigator.serviceWorker.controller;window.__controllerChanged=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{window.__controllerChanged=navigator.serviceWorker.controller!==window.__oldController})}""")
+        shutil.copytree("/tmp/candidate",site,dirs_exist_ok=True)
+        q.locator("#update").click()
+        try:
+            q.wait_for_function("""async()=>{const r=await navigator.serviceWorker.getRegistration();if(!window.__controllerChanged||r.installing||r.waiting||r.active?.state!=='activated')return false;const c=await caches.open('english-pwa-v11-release-20261201');return (await c.keys()).length===14}""",timeout=60000)
+        except Exception:
+            print("Update diagnostic:",q.evaluate("""async()=>{const r=await navigator.serviceWorker.getRegistration();return {status:document.querySelector('#offlineStatus').textContent,controllerChanged:window.__controllerChanged,active:r.active?.state,waiting:r.waiting?.state,installing:r.installing?.state,caches:await caches.keys()}}"""),flush=True)
+            raise
+        q.close();q=context.new_page();q.set_default_timeout(25000);q.on("pageerror",lambda e:errors.append(str(e)))
+        q.goto(url);q.wait_for_function("document.querySelector('.version')?.textContent==='v1.1'")
         assert q.evaluate(async_snapshot)==before and q.evaluate("(k)=>localStorage.getItem(k)",key)==record
         print("PASS v1.0->v1.1 book / audio metadata / study record retention",flush=True)
         q.locator("#shelf article a").click()
