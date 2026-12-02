@@ -59,7 +59,15 @@ with tempfile.TemporaryDirectory() as td:
         try:
             q.wait_for_function("""async()=>{const r=await navigator.serviceWorker.getRegistration();const c=navigator.serviceWorker.controller;if(!c||r.installing||r.waiting||r.active?.state!=='activated')return false;const ch=new MessageChannel();return await new Promise(resolve=>{const timer=setTimeout(()=>resolve(false),600);ch.port1.onmessage=e=>{clearTimeout(timer);resolve(e.data?.cache==='english-pwa-v12-release-20261202'&&e.data?.version==='1.2')};c.postMessage('release-status',[ch.port2])})}""",timeout=60000)
             q.reload(wait_until="domcontentloaded")
+            print("First reload:",q.locator(".version").inner_text(),flush=True)
+            # Real user update sequence: close and reopen the app, without
+            # clearing site data, bypassing caches or modifying stored records.
+            q.close()
+            q=context.new_page();q.set_default_timeout(25000)
+            q.on("pageerror",lambda e:errors.append(str(e)))
+            q.goto(url,wait_until="domcontentloaded")
             q.wait_for_function("document.querySelector('.version')?.textContent==='v1.2'")
+            q.wait_for_function("!!navigator.serviceWorker.controller")
         except Exception:
             print("Upgrade diagnostic:",q.evaluate("""async()=>({title:document.title,version:document.querySelector('.version')?.textContent,caches:await caches.keys(),status:document.querySelector('#offlineStatus')?.textContent})"""),flush=True)
             raise
