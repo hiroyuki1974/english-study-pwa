@@ -42,12 +42,12 @@ with tempfile.TemporaryDirectory() as td:
         q=context.new_page();q.set_default_timeout(25000);errors=[]
         q.on("pageerror",lambda e:errors.append(str(e)))
         q.goto(url);q.wait_for_function("!!navigator.serviceWorker.controller")
-        assert q.locator(".version").inner_text()=="v1.0"
+        assert q.locator(".version").inner_text()=="v1.1"
         q.locator("#registration").evaluate("(e)=>e.open=true")
         q.locator("#file").set_input_files(path);q.locator("#import").click()
         q.wait_for_selector("#shelf article");q.locator("#shelf article a").click()
         q.wait_for_function("document.querySelector('#bookTitle').textContent==='Synthetic Obama UI test'")
-        q.locator("#listenBtn").click();q.wait_for_selector(".reader-listen-chapter-track")
+        q.locator("#listenBtn").click();q.wait_for_selector(".listen-source-pair")
         q.locator("#bookmarkBtn").click()
         q.goto(url);q.wait_for_function("!!navigator.serviceWorker.controller")
         key="english-platform-unified-obama-speeches"
@@ -57,15 +57,15 @@ with tempfile.TemporaryDirectory() as td:
         shutil.copytree("/tmp/candidate",site,dirs_exist_ok=True,copy_function=shutil.copyfile)
         q.locator("#update").click()
         try:
-            q.wait_for_function("""async()=>{const r=await navigator.serviceWorker.getRegistration();const c=navigator.serviceWorker.controller;if(!c||r.installing||r.waiting||r.active?.state!=='activated')return false;const ch=new MessageChannel();return await new Promise(resolve=>{const timer=setTimeout(()=>resolve(false),600);ch.port1.onmessage=e=>{clearTimeout(timer);resolve(e.data?.cache==='english-pwa-v11-release-20261201-r2'&&e.data?.version==='1.1')};c.postMessage('release-status',[ch.port2])})}""",timeout=60000)
+            q.wait_for_function("""async()=>{const r=await navigator.serviceWorker.getRegistration();const c=navigator.serviceWorker.controller;if(!c||r.installing||r.waiting||r.active?.state!=='activated')return false;const ch=new MessageChannel();return await new Promise(resolve=>{const timer=setTimeout(()=>resolve(false),600);ch.port1.onmessage=e=>{clearTimeout(timer);resolve(e.data?.cache==='english-pwa-v12-release-20261202'&&e.data?.version==='1.2')};c.postMessage('release-status',[ch.port2])})}""",timeout=60000)
             q.reload(wait_until="domcontentloaded")
-            q.wait_for_function("document.querySelector('.version')?.textContent==='v1.1'")
+            q.wait_for_function("document.querySelector('.version')?.textContent==='v1.2'")
         except Exception:
             print("Upgrade diagnostic:",q.evaluate("""async()=>({title:document.title,version:document.querySelector('.version')?.textContent,caches:await caches.keys(),status:document.querySelector('#offlineStatus')?.textContent})"""),flush=True)
             raise
         assert q.url==url
         assert q.evaluate(async_snapshot)==before and q.evaluate("(k)=>localStorage.getItem(k)",key)==record
-        print("PASS v1.0->v1.1 book / audio metadata / study record retention",flush=True)
+        print("PASS v1.1->v1.2 book / audio metadata / study record retention",flush=True)
         q.locator("#shelf article a").click()
         q.wait_for_selector(".listen-source-pair")
         assert q.locator(".reader-listen-chapter-track").count()==0
