@@ -56,7 +56,7 @@ with tempfile.TemporaryDirectory() as td:
         shutil.copytree("/tmp/candidate",site,dirs_exist_ok=True,copy_function=shutil.copyfile)
         q.locator("#update").click()
         try:
-            q.wait_for_function("""async()=>{const r=await navigator.serviceWorker.getRegistration();const c=navigator.serviceWorker.controller;if(!c||r.installing||r.waiting||r.active?.state!=='activated')return false;const ch=new MessageChannel();return await new Promise(resolve=>{const timer=setTimeout(()=>resolve(false),600);ch.port1.onmessage=e=>{clearTimeout(timer);resolve(e.data?.cache==='english-pwa-v14-release-20261205-r2'&&e.data?.version==='1.4')};c.postMessage('release-status',[ch.port2])})}""",timeout=60000)
+            q.wait_for_function("""async()=>{const r=await navigator.serviceWorker.getRegistration();const c=navigator.serviceWorker.controller;if(!c||r.installing||r.waiting||r.active?.state!=='activated')return false;const ch=new MessageChannel();return await new Promise(resolve=>{const timer=setTimeout(()=>resolve(false),600);ch.port1.onmessage=e=>{clearTimeout(timer);resolve(e.data?.cache==='english-pwa-v14-release-20261205-r3'&&e.data?.version==='1.4')};c.postMessage('release-status',[ch.port2])})}""",timeout=60000)
             q.reload(wait_until="domcontentloaded")
             print("First reload:",q.locator(".version").inner_text(),flush=True)
             # Real user update sequence: close and reopen the app, without
