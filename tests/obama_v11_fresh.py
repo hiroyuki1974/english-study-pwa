@@ -42,7 +42,7 @@ with tempfile.TemporaryDirectory() as td:
         q=context.new_page();q.set_default_timeout(25000);errors=[]
         q.on("pageerror",lambda e:errors.append(str(e)))
         q.goto(url);q.wait_for_function("!!navigator.serviceWorker.controller")
-        assert q.locator(".version").inner_text()=="v1.2"
+        assert q.locator(".version").inner_text()=="v1.3"
         q.locator("#registration").evaluate("(e)=>e.open=true")
         q.locator("#file").set_input_files(path);q.locator("#import").click()
         q.wait_for_selector("#shelf article");q.locator("#shelf article a").click()
