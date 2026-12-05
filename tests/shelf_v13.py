@@ -9,7 +9,7 @@ with sync_playwright() as p:
         ctx=browser.new_context(user_agent=ua,viewport={'width':w,'height':800})
         q=ctx.new_page();errors=[];q.on('pageerror',lambda e:errors.append(str(e)))
         q.goto(os.environ['PWA_TEST_URL']);q.wait_for_function('!!navigator.serviceWorker.controller')
-        assert q.locator('.version').inner_text()=='v1.3'
+        assert q.locator('.version').inner_text()=='v1.4'
         assert q.locator('html').get_attribute('data-shelf-size')==mode
         assert q.locator('body').evaluate('e=>getComputedStyle(e).fontSize')==size
         if mode=='large':
@@ -23,7 +23,7 @@ with sync_playwright() as p:
         q.locator('#settings summary').click();q.locator('#shelfSize').select_option('auto')
         assert q.locator('html').get_attribute('data-shelf-size')==mode
         ctx.set_offline(True);q.reload()
-        assert q.locator('.version').inner_text()=='v1.3'
+        assert q.locator('.version').inner_text()=='v1.4'
         assert q.locator('html').get_attribute('data-shelf-size')==mode
         assert not errors,errors
         ctx.close()

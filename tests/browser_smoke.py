@@ -30,7 +30,7 @@ with sync_playwright() as p:
     q.on("dialog",lambda d:d.accept())
     q.goto(url,wait_until="domcontentloaded")
     q.wait_for_function("navigator.serviceWorker.controller !== null")
-    assert os.environ.get('PWA_TEST_VERSION','v1.3') in q.locator('h1').inner_text()
+    assert os.environ.get('PWA_TEST_VERSION','v1.4') in q.locator('h1').inner_text()
     print("PASS published HTTPS / service worker",flush=True)
     assert q.locator('meta[name="apple-mobile-web-app-title"]').get_attribute('content')=='英語教材'
     assert q.locator('link[rel="apple-touch-icon"]').get_attribute('href')=='apple-touch-icon.png'
@@ -45,7 +45,7 @@ with sync_playwright() as p:
         q.locator('#registration').evaluate('(el)=>el.open=true')
         q.locator("#file").set_input_files(path)
         q.locator("#import").click()
-        q.wait_for_function("['処理完了'].includes(document.querySelector('#status').textContent) || document.querySelector('#status').textContent.includes('上限')")
+        q.wait_for_function("document.querySelector('#status').textContent.startsWith('登録結果：')")
         assert expected in q.locator("#summary").inner_text()
         assert ("上限" in q.locator("#status").inner_text()) != success
     register(a,"1 / 10冊");register(b,"2 / 10冊")
