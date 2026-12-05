@@ -37,9 +37,8 @@ with tempfile.TemporaryDirectory() as td:
     threading.Thread(target=server.serve_forever,daemon=True).start()
     url="http://127.0.0.1:"+str(server.server_port)+"/"
     with sync_playwright() as p:
-        browser=getattr(p,os.environ.get("BROWSER","chromium")).launch()
-        context=browser.new_context(viewport=dict(width=390,height=844))
-        q=context.new_page();q.set_default_timeout(25000);errors=[]
+        context=getattr(p,os.environ.get("BROWSER","chromium")).launch_persistent_context(str(root/"profile"),viewport=dict(width=390,height=844))
+        q=context.pages[0];q.set_default_timeout(25000);errors=[]
         q.on("pageerror",lambda e:errors.append(str(e)))
         q.goto(url);q.wait_for_function("!!navigator.serviceWorker.controller")
         assert q.locator(".version").inner_text()=="v1.3"
@@ -57,7 +56,7 @@ with tempfile.TemporaryDirectory() as td:
         shutil.copytree("/tmp/candidate",site,dirs_exist_ok=True,copy_function=shutil.copyfile)
         q.locator("#update").click()
         try:
-            q.wait_for_function("""async()=>{const r=await navigator.serviceWorker.getRegistration();const c=navigator.serviceWorker.controller;if(!c||r.installing||r.waiting||r.active?.state!=='activated')return false;const ch=new MessageChannel();return await new Promise(resolve=>{const timer=setTimeout(()=>resolve(false),600);ch.port1.onmessage=e=>{clearTimeout(timer);resolve(e.data?.cache==='english-pwa-v14-release-20261205'&&e.data?.version==='1.4')};c.postMessage('release-status',[ch.port2])})}""",timeout=60000)
+            q.wait_for_function("""async()=>{const r=await navigator.serviceWorker.getRegistration();const c=navigator.serviceWorker.controller;if(!c||r.installing||r.waiting||r.active?.state!=='activated')return false;const ch=new MessageChannel();return await new Promise(resolve=>{const timer=setTimeout(()=>resolve(false),600);ch.port1.onmessage=e=>{clearTimeout(timer);resolve(e.data?.cache==='english-pwa-v14-release-20261205-r2'&&e.data?.version==='1.4')};c.postMessage('release-status',[ch.port2])})}""",timeout=60000)
             q.reload(wait_until="domcontentloaded")
             print("First reload:",q.locator(".version").inner_text(),flush=True)
             # Real user update sequence: close and reopen the app, without
@@ -109,5 +108,5 @@ with tempfile.TemporaryDirectory() as td:
         q.wait_for_function("[...document.querySelectorAll('img.paper-image')].some(i=>i.complete&&i.naturalWidth>0)")
         assert not errors,errors
         print("PASS device profiles, horizontal, paper, offline, no uncaught errors",flush=True)
-        browser.close()
+        context.close()
     server.shutdown()
