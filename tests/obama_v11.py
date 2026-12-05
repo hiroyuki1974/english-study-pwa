@@ -61,12 +61,15 @@ with tempfile.TemporaryDirectory() as td:
             print("First reload:",q.locator(".version").inner_text(),flush=True)
             # Real user update sequence: close and reopen the app, without
             # clearing site data, bypassing caches or modifying stored records.
+            # Keep persistent browser alive while closing the app tab.
+            keepalive=context.new_page()
             q.close()
             q=context.new_page();q.set_default_timeout(25000)
             q.on("pageerror",lambda e:errors.append(str(e)))
             q.goto(url,wait_until="domcontentloaded")
             q.wait_for_function("document.querySelector('.version')?.textContent==='v1.4'")
             q.wait_for_function("!!navigator.serviceWorker.controller")
+            keepalive.close()
         except Exception:
             print("Upgrade diagnostic:",q.evaluate("""async()=>({title:document.title,version:document.querySelector('.version')?.textContent,caches:await caches.keys(),status:document.querySelector('#offlineStatus')?.textContent})"""),flush=True)
             raise
